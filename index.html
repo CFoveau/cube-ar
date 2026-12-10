@@ -39,6 +39,7 @@
   .model.sel .name { color:var(--acc); font-weight:700; }
   #pvWrap { width:100%; aspect-ratio:4/3; background:#0a0c10; border-radius:12px; overflow:hidden; position:relative; }
   #pvWrap canvas { width:100%; height:100%; display:block; touch-action:none; }
+  #pvInfo { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--mut); pointer-events:none; }
   #pvMsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--mut); font-size:14px; text-align:center; padding:20px; pointer-events:none; }
   /* AR */
   #arview { padding:0; max-width:none; }
@@ -135,7 +136,7 @@
   <div class="top"><button class="sm" data-back>←</button><h2 style="margin:0">Mes modèles 3D</h2></div>
   <label class="btn pri big">＋ Importer un modèle<input type="file" multiple id="mdlFile" hidden></label>
   <p class="mut">Choisis le fichier principal <b>et</b> ses fichiers associés en même temps (.bin, .mtl, textures), ou un seul .zip qui les contient tous.</p>
-  <div id="pvWrap"><canvas id="pv"></canvas><div id="pvMsg">Aucun modèle sélectionné</div></div>
+  <div id="pvWrap"><canvas id="pv"></canvas><div id="pvMsg">Aucun modèle sélectionné</div><div id="pvInfo"></div></div>
   <div class="card" id="mdlList"></div>
 </section>
 
@@ -209,7 +210,7 @@ const db = (() => {
 navigator.storage?.persist?.();
 
 /* ---------------- État ---------------- */
-const DEFAULT_PREFS = { smooth: 0.5, k: 1, maxTrack: 2, occluder: false, wire: false, corr: [0,0,0,0,0,0], current: null };
+const DEFAULT_PREFS = { v: 2, smooth: 0.5, k: 1, maxTrack: 1, occluder: false, wire: false, corr: [0,0,0,0,0,0], current: null };
 let prefs = { ...DEFAULT_PREFS };
 let models = [];           // enregistrements IndexedDB
 let faces = [null,null,null,null,null,null]; // Blobs des 6 faces
@@ -421,8 +422,9 @@ async function loadModelObject(rec) {
   const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   const max = Math.max(size.x, size.y, size.z) || 1;
   obj.position.sub(ctr); norm.scale.setScalar(1 / max);
-  obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
-  return { root: norm, clips };
+  let tris = 0;
+  obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+  return { root: norm, clips, tris: Math.round(tris) };
 }
 const objCache = new Map();
 async function getModelObject(rec) {
@@ -477,6 +479,8 @@ function renderModels() {
     d.append(sel, del); el.appendChild(d);
   }
 }
+const HEAVY = 300000;
+const triLabel = t => (t >= 1e6 ? (t / 1e6).toFixed(1) + ' M' : t >= 1e3 ? Math.round(t / 1e3) + ' k' : t) + ' triangles' + (t > HEAVY ? ' ⚠️ lourd' : '');
 const currentModel = () => models.find(m => m.id === prefs.current) || models[0] || null;
 
 /* Aperçu 3D sans cube */
@@ -503,12 +507,13 @@ function pvStop() { if (pv) { pv.running = false; pv.renderer.setAnimationLoop(n
 async function pvShow(rec) {
   const p = pvInit(); const msg = $('#pvMsg');
   p.holder.clear(); p.mixer = null; p.rec = rec;
-  if (!rec) { msg.textContent = 'Aucun modèle sélectionné'; msg.style.display = 'flex'; return; }
-  msg.textContent = 'Chargement…'; msg.style.display = 'flex';
+  if (!rec) { msg.textContent = 'Aucun modèle sélectionné'; msg.style.display = 'flex'; $('#pvInfo').textContent = ''; return; }
+  msg.textContent = 'Chargement…'; msg.style.display = 'flex'; $('#pvInfo').textContent = '';
   try {
-    const { root, clips } = await getModelObject(rec);
+    const { root, clips, tris } = await getModelObject(rec);
     if (p.rec !== rec) return;
     p.holder.add(root); msg.style.display = 'none';
+    const info = $('#pvInfo'); info.textContent = triLabel(tris); info.style.color = tris > HEAVY ? '#ffd98a' : '';
     if (clips.length) { p.mixer = new THREE.AnimationMixer(root); clips.forEach(c => p.mixer.clipAction(c).play()); }
   } catch (e) { msg.textContent = '❌ ' + (e.message || e); }
   if (!p.running) {
@@ -537,15 +542,20 @@ async function startAR() {
     const container = $('#arContainer'); container.innerHTML = '';
     const mind = new MindARThree({
       container, imageTargetSrc: URL.createObjectURL(new Blob([data])), maxTrack: prefs.maxTrack,
-      uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.01,
+      uiLoading: 'no', uiScanning: 'no', uiError: 'no',
+      filterMinCF: 0.001, filterBeta: 10, warmupTolerance: 2, missTolerance: 2,
     });
     const { renderer, scene, camera } = mind;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
     scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.1));
     const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(0.5, 1, 1); scene.add(dl);
 
-    const anchors = FACES.map((_, i) => { const a = mind.addAnchor(i); const ref = new THREE.Object3D(); ref.matrixAutoUpdate = false; a.group.add(ref); return { a, ref, i }; });
+    const anchors = FACES.map((_, i) => {
+      const a = mind.addAnchor(i); const ref = new THREE.Object3D(); ref.matrixAutoUpdate = false; a.group.add(ref);
+      const o = { a, ref, i, foundAt: 0 }; a.onTargetFound = () => { o.foundAt = performance.now(); }; return o;
+    });
     const cubeRoot = new THREE.Group(); cubeRoot.matrixAutoUpdate = false; cubeRoot.visible = false; scene.add(cubeRoot);
     const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x6cf0ff }));
     const occ = new THREE.Mesh(new THREE.BoxGeometry(0.995, 0.995, 0.995), new THREE.MeshBasicMaterial({ colorWrite: false }));
@@ -579,33 +589,30 @@ async function arShowModel(rec) {
   buildModelSliders();
   if (!rec) return;
   try {
-    const { root, clips } = await getModelObject(rec);
+    const { root, clips, tris } = await getModelObject(rec);
     if (ar?.rec !== rec) return;
+    if (tris > HEAVY) toast(`Modèle lourd (${triLabel(tris)}) : il peut ralentir l'affichage.`, 4000);
     ar.holder.add(root);
     if (clips.length) { ar.mixer = new THREE.AnimationMixer(root); clips.forEach(c => ar.mixer.clipAction(c).play()); }
   } catch (e) { toast('❌ ' + (e.message || e), 4000); }
 }
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _P = new THREE.Vector3(), _Q = new THREE.Quaternion();
 let lastStatus = '';
+const HOLD_MS = 700; // le modèle reste affiché pendant un changement de face
 function arTick() {
   const a = ar; if (!a) return;
   const dt = Math.min(0.1, a.clock.getDelta()), now = performance.now();
   a.scene.updateMatrixWorld();
-  let n = 0, faceIdx = -1; _P.set(0, 0, 0);
-  for (const { a: anc, ref, i } of a.anchors) {
-    if (!anc.visible) continue;
-    ref.matrixWorld.decompose(_p, _q, _s);
-    if (n === 0) { _Q.copy(_q); faceIdx = i; }
-    else { if (_Q.dot(_q) < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w); _Q.slerp(_q, 1 / (n + 1)); }
-    _P.add(_p); n++;
-  }
-  if (n) {
-    _P.divideScalar(n); a.curS.copy(_s);
-    if (now - a.lastSeen > 400) { a.curP.copy(_P); a.curQ.copy(_Q); }
+  let best = null;
+  for (const o of a.anchors) if (o.a.visible && (!best || o.foundAt > best.foundAt)) best = o;
+  if (best) {
+    best.ref.matrixWorld.decompose(_P, _Q, _s);
+    a.curS.copy(_s);
+    if (now - a.lastSeen > HOLD_MS) { a.curP.copy(_P); a.curQ.copy(_Q); }
     else { const t = 1 - prefs.smooth * 0.85; a.curP.lerp(_P, t); a.curQ.slerp(_Q, t); }
-    a.lastSeen = now; a.face = faceIdx;
-  } else if (now - a.lastSeen > 300) a.face = -1;
-  a.cubeRoot.visible = now - a.lastSeen < 300;
+    a.lastSeen = now; a.face = best.i;
+  } else if (now - a.lastSeen > HOLD_MS) a.face = -1;
+  a.cubeRoot.visible = now - a.lastSeen < HOLD_MS;
   a.cubeRoot.matrix.compose(a.curP, a.curQ, a.curS);
   if (a.rec) { const s = a.rec.settings; a.spin += (s.spin || 0) * DEG * dt; applySettings(a.holder, s, a.spin); }
   a.mixer?.update(dt);
@@ -672,7 +679,7 @@ function buildCubeSliders() {
   slider(el, 'Ajustement taille du cube', 0.7, 1.3, 0.01, () => prefs.k, v => { prefs.k = v; savePrefs(); updateFaceRefs(); }, v => v.toFixed(2));
   toggle(el, 'Afficher le cube (cadre)', () => prefs.wire, v => { prefs.wire = v; savePrefs(); applyCubeToggles(); });
   toggle(el, 'Le cube cache ce qui est derrière lui', () => prefs.occluder, v => { prefs.occluder = v; savePrefs(); applyCubeToggles(); });
-  toggle(el, 'Suivre 2 faces à la fois (plus fluide, plus gourmand)', () => prefs.maxTrack === 2, v => { prefs.maxTrack = v ? 2 : 1; savePrefs(); toast("Pris en compte au prochain lancement de l'AR"); });
+  toggle(el, 'Suivre 2 faces à la fois (changement de face plus rapide, mais plus saccadé)', () => prefs.maxTrack === 2, v => { prefs.maxTrack = v ? 2 : 1; savePrefs(); toast("Pris en compte au prochain lancement de l'AR"); });
 }
 
 /* Gestes : 1 doigt = rotation, 2 doigts = taille */
@@ -700,6 +707,7 @@ $('#goCalib').onclick = openCalib;
 $('#goModels').onclick = openModels;
 (async () => {
   prefs = { ...DEFAULT_PREFS, ...(await db.get('prefs') || {}) };
+  if (prefs.v !== 2) { prefs.v = 2; prefs.maxTrack = 1; savePrefs(); }
   faces = (await db.get('faces')) || faces;
   hasMind = !!(await db.get('mind'));
   models = (await db.models()) || [];
