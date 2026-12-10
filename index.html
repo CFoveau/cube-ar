@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
+<title>Cube AR – mes modèles 3D</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --txt:#e8eaf0; --mut:#9aa3b2; --acc:#6c8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  body { overscroll-behavior:none; }
+  section.screen { display:none; min-height:100%; padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; }
+  section.screen.on { display:block; }
+  h1 { font-size:24px; margin:4px 0 4px; } h2 { font-size:19px; margin:0 0 8px; }
+  p { margin:6px 0; } .mut { color:var(--mut); font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:12px 0; }
+  button, .btn { appearance:none; border:0; border-radius:12px; padding:12px 16px; font:inherit; font-weight:600; background:#2b3140; color:var(--txt); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  button.pri { background:var(--acc); color:#fff; } button.big { width:100%; padding:16px; font-size:17px; margin:6px 0; }
+  button.sm { padding:8px 12px; font-size:14px; border-radius:10px; } button.danger { background:#4a2228; color:#ffb3b3; }
+  button:disabled { opacity:.4; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .row > .grow { flex:1; }
+  .top { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:#2b3140; color:var(--mut); }
+  .pill.ok { background:#163a2b; color:var(--ok); } .pill.no { background:#3a1f22; color:#ffb3b3; }
+  .warn { background:#3a2f14; border-color:#6b5520; color:#ffd98a; font-size:14px; }
+  /* calibration */
+  .camwrap { position:relative; width:100%; height:min(56vh,100vw); background:#000; border-radius:14px; overflow:hidden; }
+  .camwrap video { width:100%; height:100%; object-fit:cover; display:block; }
+  .guide { position:absolute; left:50%; top:50%; height:76%; aspect-ratio:1/1; transform:translate(-50%,-50%); border:3px solid rgba(255,255,255,.9); border-radius:6px; box-shadow:0 0 0 9999px rgba(0,0,0,.45); pointer-events:none; }
+  .thumbs { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin:10px 0; }
+  .thumb { aspect-ratio:1/1; border-radius:8px; background:#222 center/cover no-repeat; border:2px solid transparent; position:relative; font-size:11px; color:#fff; display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px; text-shadow:0 1px 2px #000; cursor:pointer; }
+  .thumb.cur { border-color:var(--acc); } .thumb.empty { color:var(--mut); }
+  progress { width:100%; height:10px; }
+  /* models */
+  .model { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .model:first-child { border-top:0; } .model .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .model.sel .name { color:var(--acc); font-weight:700; }
+  #pvWrap { width:100%; aspect-ratio:4/3; background:#0a0c10; border-radius:12px; overflow:hidden; position:relative; }
+  #pvWrap canvas { width:100%; height:100%; display:block; touch-action:none; }
+  #pvMsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--mut); font-size:14px; text-align:center; padding:20px; pointer-events:none; }
+  /* AR */
+  #arview { padding:0; max-width:none; }
+  #arContainer { position:fixed; inset:0; z-index:0; overflow:hidden; background:#000; }
+  #gest { position:fixed; inset:0; z-index:5; touch-action:none; }
+  .ov { position:fixed; z-index:10; left:0; right:0; padding:10px 12px; display:flex; gap:8px; align-items:center; }
+  .ov.t { top:0; padding-top:calc(10px + env(safe-area-inset-top)); background:linear-gradient(#000a,#0000); }
+  .ov.b { bottom:0; padding-bottom:calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(#0000,#000a); flex-direction:column; align-items:stretch; }
+  .ov button { background:#000a; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #arName { flex:1; text-align:center; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-shadow:0 1px 3px #000; }
+  #arStatus { text-align:center; font-size:14px; text-shadow:0 1px 3px #000; }
+  #panel { position:fixed; z-index:20; left:0; right:0; bottom:0; max-height:62vh; overflow:auto; background:#13161cee; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-radius:18px 18px 0 0; padding:14px 16px calc(18px + env(safe-area-inset-bottom)); transform:translateY(105%); transition:transform .25s; }
+  #panel.on { transform:none; }
+  .sl { margin:10px 0; } .sl label { display:flex; justify-content:space-between; font-size:14px; color:var(--mut); }
+  .sl input[type=range] { width:100%; }
+  .tg { display:flex; justify-content:space-between; align-items:center; margin:10px 0; font-size:15px; }
+  .tg input { width:22px; height:22px; }
+  #overlayMsg { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; background:#000c; padding:24px; text-align:center; }
+  #overlayMsg.on { display:flex; } #overlayMsg .box { max-width:420px; }
+  .spinner { width:38px; height:38px; border:4px solid #fff3; border-top-color:#fff; border-radius:50%; animation:sp 1s linear infinite; margin:0 auto 14px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #toast { position:fixed; left:50%; bottom:calc(30px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#000d; color:#fff; padding:10px 16px; border-radius:12px; z-index:50; font-size:14px; display:none; max-width:90vw; text-align:center; }
+  details summary { cursor:pointer; font-weight:600; }
+  ol { padding-left:20px; margin:6px 0; } li { margin:4px 0; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<!-- ============ ACCUEIL ============ -->
+<section class="screen on" id="home">
+  <h1>🧊 Cube AR</h1>
+  <p class="mut">Affiche tes propres modèles 3D sur ton Merge Cube.</p>
+  <div id="secureWarn" class="card warn" style="display:none">
+    ⚠️ La caméra exige une page en <b>HTTPS</b>. Ouvre ce fichier depuis un hébergement HTTPS (GitHub Pages, Netlify…), pas directement depuis les fichiers du téléphone.
+  </div>
+  <div class="card">
+    <div class="row"><span class="grow">1. Cube calibré</span><span id="stCalib" class="pill no">non</span></div>
+    <div class="row" style="margin-top:8px"><span class="grow">2. Modèles 3D</span><span id="stModels" class="pill no">0</span></div>
+  </div>
+  <button class="pri big" id="goAR">▶︎ Lancer la réalité augmentée</button>
+  <button class="big" id="goCalib">📸 Calibrer le cube (6 faces)</button>
+  <button class="big" id="goModels">🗂 Mes modèles 3D</button>
+  <div class="card">
+    <details>
+      <summary>Comment ça marche ?</summary>
+      <ol class="mut">
+        <li><b>Calibrer</b> : photographie une fois les 6 faces de ton cube en suivant les consignes. L'appli en tire une « empreinte » de reconnaissance, enregistrée sur ton téléphone.</li>
+        <li><b>Modèles</b> : importe tes fichiers 3D. Formats acceptés : GLB, glTF, OBJ (+MTL), FBX, STL, PLY, DAE (Collada), 3MF, ou un ZIP contenant le modèle et ses textures.</li>
+        <li><b>AR</b> : vise le cube. Un doigt fait tourner le modèle, deux doigts changent sa taille. ⚙︎ ouvre les réglages.</li>
+      </ol>
+      <p class="mut">Tout est stocké localement sur l'appareil (aucun envoi sur Internet). Le cube doit être bien éclairé.</p>
+    </details>
+  </div>
+</section>
+
+<!-- ============ CALIBRATION ============ -->
+<section class="screen" id="calib">
+  <div class="top"><button class="sm" data-back>←</button><h2 style="margin:0" id="calTitle">Face 1/6</h2></div>
+  <p id="calInstr"></p>
+  <div class="camwrap" id="camWrap">
+    <video id="calVideo" playsinline muted autoplay></video>
+    <div class="guide"></div>
+  </div>
+  <p class="mut">Cadre la face pour que ses bords touchent le carré blanc, bien à plat et sans reflet.</p>
+  <div class="row">
+    <button class="pri grow" id="calShot">📸 Capturer</button>
+    <label class="btn sm">🖼 Importer<input type="file" accept="image/*" id="calFile" hidden></label>
+  </div>
+  <div class="thumbs" id="thumbs"></div>
+  <div class="row">
+    <button class="sm" id="calPrev">◀︎ Précédente</button>
+    <span class="grow"></span>
+    <button class="sm" id="calNext">Suivante ▶︎</button>
+  </div>
+  <div class="card">
+    <button class="pri big" id="calBuild" disabled>⚙︎ Générer la reconnaissance</button>
+    <progress id="calProg" max="100" value="0" style="display:none"></progress>
+    <p class="mut" id="calBuildMsg">Capture les 6 faces pour continuer.</p>
+  </div>
+</section>
+
+<!-- ============ MODÈLES ============ -->
+<section class="screen" id="models">
+  <div class="top"><button class="sm" data-back>←</button><h2 style="margin:0">Mes modèles 3D</h2></div>
+  <label class="btn pri big">＋ Importer un modèle<input type="file" multiple id="mdlFile" hidden></label>
+  <p class="mut">Choisis le fichier principal <b>et</b> ses fichiers associés en même temps (.bin, .mtl, textures), ou un seul .zip qui les contient tous.</p>
+  <div id="pvWrap"><canvas id="pv"></canvas><div id="pvMsg">Aucun modèle sélectionné</div></div>
+  <div class="card" id="mdlList"></div>
+</section>
+
+<!-- ============ AR ============ -->
+<section class="screen" id="arview">
+  <div id="arContainer"></div>
+  <div id="gest"></div>
+  <div class="ov t">
+    <button class="sm" id="arBack">←</button>
+    <button class="sm" id="arPrev">‹</button>
+    <div id="arName">—</div>
+    <button class="sm" id="arNext">›</button>
+    <button class="sm" id="arGear">⚙︎</button>
+  </div>
+  <div class="ov b"><div id="arStatus">Démarrage…</div></div>
+  <div id="panel">
+    <div class="row"><h2 class="grow" style="margin:0">Réglages</h2><button class="sm" id="panelClose">Fermer</button></div>
+    <p class="mut" style="margin-top:10px">Modèle</p>
+    <div id="mdlSliders"></div>
+    <p class="mut">Cube et suivi</p>
+    <div id="cubeSliders"></div>
+    <button class="big" id="fixFace" disabled>↻ Corriger l'orientation de la face visible</button>
+    <p class="mut">Active « Afficher le cube » : le cadre doit coller au vrai cube. Si le modèle saute ou tourne quand tu montres une certaine face, garde cette face face à la caméra et appuie sur « Corriger » jusqu'à ce qu'il retrouve sa place.</p>
+  </div>
+</section>
+
+<div id="overlayMsg"><div class="box"><div class="spinner" id="ovSpin"></div><div id="ovText"></div><div id="ovBtns" style="margin-top:16px"></div></div></div>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { unzipSync } from 'three/addons/libs/fflate.module.js';
+
+const DRACO_PATH = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/';
+const $ = s => document.querySelector(s);
+const DEG = Math.PI / 180;
+
+/* ---------------- Stockage local (IndexedDB) ---------------- */
+const db = (() => {
+  let p;
+  const open = () => p ||= new Promise((res, rej) => {
+    const r = indexedDB.open('cube-ar', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('kv'); d.createObjectStore('models', { keyPath: 'id', autoIncrement: true }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => {
+    const t = d.transaction(store, mode); const req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }); };
+  return {
+    get: k => tx('kv', 'readonly', s => s.get(k)),
+    set: (k, v) => tx('kv', 'readwrite', s => s.put(v, k)),
+    models: () => tx('models', 'readonly', s => s.getAll()),
+    putModel: m => tx('models', 'readwrite', s => s.put(m)),
+    delModel: id => tx('models', 'readwrite', s => s.delete(id)),
+  };
+})();
+navigator.storage?.persist?.();
+
+/* ---------------- État ---------------- */
+const DEFAULT_PREFS = { smooth: 0.5, k: 1, maxTrack: 2, occluder: false, wire: false, corr: [0,0,0,0,0,0], current: null };
+let prefs = { ...DEFAULT_PREFS };
+let models = [];           // enregistrements IndexedDB
+let faces = [null,null,null,null,null,null]; // Blobs des 6 faces
+let hasMind = false;
+
+/* Géométrie du cube : pour chaque photo, axes (droite, haut, normale) de l'image exprimés dans le repère du cube.
+   Repère du cube : X = droite, Y = haut, Z = face « Avant » vers toi. */
+const FACES = [
+  { name:'Avant',   x:[1,0,0],  y:[0,1,0],  z:[0,0,1],
+    instr:"Pose le cube sur la table et choisis une face « Avant » tournée vers toi. Photographie-la bien de face, le haut du cube en haut de l'écran." },
+  { name:'Droite',  x:[0,0,-1], y:[0,1,0],  z:[1,0,0],
+    instr:"Tourne le cube d'un quart de tour vers la gauche : la face qui était à droite est maintenant devant toi. Photographie-la, haut du cube en haut de l'écran." },
+  { name:'Arrière', x:[-1,0,0], y:[0,1,0],  z:[0,0,-1],
+    instr:"Encore un quart de tour vers la gauche. Photographie la face qui est devant toi (haut du cube en haut)." },
+  { name:'Gauche',  x:[0,0,1],  y:[0,1,0],  z:[-1,0,0],
+    instr:"Encore un quart de tour vers la gauche. Photographie-la, puis fais un dernier quart de tour pour remettre la face Avant devant toi." },
+  { name:'Dessus',  x:[1,0,0],  y:[0,0,-1], z:[0,1,0],
+    instr:"Face Avant vers toi, photographie le dessus du cube depuis le haut : la face Avant doit se trouver en bas de l'écran (côté toi)." },
+  { name:'Dessous', x:[1,0,0],  y:[0,0,1],  z:[0,-1,0],
+    instr:"Bascule le cube vers l'arrière (le dessus part loin de toi) : la face Avant regarde le plafond et le dessous est devant toi. Photographie-le, face Avant en haut de l'écran." },
+];
+
+/* Matrice « cube dans le repère de la face » */
+function cubeInFaceMatrix(i, k, corr) {
+  const f = FACES[i];
+  const R = new THREE.Matrix4().set(
+    f.x[0], f.x[1], f.x[2], 0,
+    f.y[0], f.y[1], f.y[2], 0,
+    f.z[0], f.z[1], f.z[2], 0,
+    0, 0, 0, 1);
+  const S = new THREE.Matrix4().makeScale(k, k, k);
+  const T = new THREE.Matrix4().makeTranslation(0, 0, -0.5 * k);
+  const C = new THREE.Matrix4().makeRotationZ((corr || 0) * Math.PI / 2);
+  return C.multiply(T).multiply(R).multiply(S);
+}
+
+/* ---------------- UI utilitaires ---------------- */
+function show(id) {
+  document.querySelectorAll('section.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  if (id !== 'calib') stopCalibCam();
+  if (id !== 'models') pvStop();
+  window.scrollTo(0, 0);
+}
+let toastT;
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', ms); }
+function overlay(text, { spin = true, buttons = [] } = {}) {
+  const o = $('#overlayMsg');
+  if (text == null) { o.classList.remove('on'); return; }
+  $('#ovSpin').style.display = spin ? 'block' : 'none';
+  $('#ovText').innerHTML = text;
+  const b = $('#ovBtns'); b.innerHTML = '';
+  for (const [label, fn] of buttons) { const e = document.createElement('button'); e.className = 'pri'; e.textContent = label; e.onclick = fn; b.appendChild(e); }
+  o.classList.add('on');
+}
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { show('home'); refreshHome(); });
+const savePrefs = () => db.set('prefs', prefs);
+let saveModelT;
+function saveModelSoon(m) { clearTimeout(saveModelT); saveModelT = setTimeout(() => db.putModel(m), 400); }
+
+async function refreshHome() {
+  $('#secureWarn').style.display = window.isSecureContext ? 'none' : 'block';
+  const c = $('#stCalib'); c.textContent = hasMind ? 'oui' : 'non'; c.className = 'pill ' + (hasMind ? 'ok' : 'no');
+  const m = $('#stModels'); m.textContent = models.length; m.className = 'pill ' + (models.length ? 'ok' : 'no');
+}
+
+/* ================= CALIBRATION ================= */
+let calStep = 0, calStream = null;
+async function openCalib() {
+  show('calib');
+  calStep = Math.max(0, faces.findIndex(f => !f)); if (calStep < 0) calStep = 0;
+  renderCalib();
+  try {
+    calStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    const v = $('#calVideo'); v.srcObject = calStream; await v.play().catch(() => {});
+  } catch (e) {
+    toast("Caméra indisponible : utilise « Importer » avec des photos recadrées en carré.", 5000);
+  }
+}
+function stopCalibCam() { if (calStream) { calStream.getTracks().forEach(t => t.stop()); calStream = null; } }
+function renderCalib() {
+  const f = FACES[calStep];
+  $('#calTitle').textContent = `Face ${calStep + 1}/6 · ${f.name}`;
+  $('#calInstr').textContent = f.instr;
+  const th = $('#thumbs'); th.innerHTML = '';
+  faces.forEach((b, i) => {
+    const d = document.createElement('div');
+    d.className = 'thumb' + (i === calStep ? ' cur' : '') + (b ? '' : ' empty');
+    if (b) d.style.backgroundImage = `url(${URL.createObjectURL(b)})`;
+    d.textContent = FACES[i].name; d.onclick = () => { calStep = i; renderCalib(); };
+    th.appendChild(d);
+  });
+  $('#calPrev').disabled = calStep === 0; $('#calNext').disabled = calStep === 5;
+  const all = faces.every(Boolean);
+  $('#calBuild').disabled = !all;
+  $('#calBuildMsg').textContent = all ? (hasMind ? 'Reconnaissance déjà générée. Tu peux la régénérer après avoir refait des photos.' : 'Les 6 faces sont prêtes.') : `Encore ${faces.filter(f => !f).length} face(s) à capturer.`;
+}
+$('#calPrev').onclick = () => { calStep--; renderCalib(); };
+$('#calNext').onclick = () => { calStep++; renderCalib(); };
+const canvasToBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+async function storeFace(blob) {
+  faces[calStep] = blob; await db.set('faces', faces);
+  if (calStep < 5 && faces.some(f => !f)) calStep = faces.findIndex(f => !f);
+  renderCalib();
+}
+$('#calShot').onclick = async () => {
+  const v = $('#calVideo');
+  if (!v.videoWidth) { toast('Caméra pas prête.'); return; }
+  const r = v.getBoundingClientRect(), g = document.querySelector('.guide').getBoundingClientRect();
+  const sc = Math.max(r.width / v.videoWidth, r.height / v.videoHeight);
+  const offX = r.left + (r.width - v.videoWidth * sc) / 2, offY = r.top + (r.height - v.videoHeight * sc) / 2;
+  const sx = (g.left - offX) / sc, sy = (g.top - offY) / sc, sw = g.width / sc;
+  const c = document.createElement('canvas'); c.width = c.height = 800;
+  c.getContext('2d').drawImage(v, sx, sy, sw, sw, 0, 0, 800, 800);
+  storeFace(await canvasToBlob(c));
+};
+$('#calFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const img = await blobToImage(file);
+  const s = Math.min(img.naturalWidth, img.naturalHeight);
+  const c = document.createElement('canvas'); c.width = c.height = 800;
+  c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 800, 800);
+  storeFace(await canvasToBlob(c));
+};
+async function blobToImage(b) { const img = new Image(); img.src = URL.createObjectURL(b); await img.decode(); return img; }
+
+$('#calBuild').onclick = async () => {
+  const btn = $('#calBuild'), prog = $('#calProg');
+  btn.disabled = true; prog.style.display = 'block'; prog.value = 0;
+  $('#calBuildMsg').textContent = "Chargement du moteur de reconnaissance…";
+  try {
+    const mod = await import('mindar-image');
+    const Compiler = mod.Compiler || window.MINDAR.IMAGE.Compiler;
+    const imgs = await Promise.all(faces.map(blobToImage));
+    const compiler = new Compiler();
+    $('#calBuildMsg').textContent = "Analyse des faces… (peut prendre 1 à 2 minutes, garde l'écran allumé)";
+    await compiler.compileImageTargets(imgs, p => { prog.value = p; });
+    const data = await compiler.exportData();
+    await db.set('mind', data);
+    hasMind = true; prefs.corr = [0,0,0,0,0,0]; savePrefs();
+    prog.value = 100;
+    $('#calBuildMsg').textContent = '✅ Cube calibré ! Tu peux lancer la réalité augmentée.';
+    toast('Cube calibré ✅');
+  } catch (e) {
+    console.error(e); $('#calBuildMsg').textContent = '❌ Erreur : ' + (e.message || e);
+  } finally { btn.disabled = false; }
+};
+
+/* ================= CHARGEMENT DES MODÈLES ================= */
+const EXT_PRIORITY = ['glb','gltf','fbx','obj','dae','3mf','ply','stl'];
+const extOf = n => (n.split('.').pop() || '').toLowerCase();
+const baseOf = n => decodeURIComponent(n.split('?')[0].split('#')[0].split(/[\\/]/).pop()).toLowerCase();
+function pickMain(files) {
+  for (const e of EXT_PRIORITY) { const f = files.find(f => extOf(f.name) === e); if (f) return f; }
+  return null;
+}
+function expandZip(files) {
+  const out = [];
+  for (const f of files) {
+    if (extOf(f.name) !== 'zip') { out.push(f); continue; }
+    const entries = unzipSync(new Uint8Array(f.data));
+    for (const [n, d] of Object.entries(entries)) {
+      if (n.endsWith('/') || n.startsWith('__MACOSX') || baseOf(n).startsWith('._')) continue;
+      out.push({ name: n, data: d });
+    }
+  }
+  return out;
+}
+async function loadModelObject(rec) {
+  const raw = await Promise.all(rec.files.map(async f => ({ name: f.name, data: f.data || await f.blob.arrayBuffer() })));
+  const files = expandZip(raw);
+  const main = pickMain(files);
+  if (!main) throw new Error('Aucun fichier 3D reconnu (glb, gltf, obj, fbx, stl, ply, dae, 3mf).');
+  const map = new Map(), urls = [];
+  for (const f of files) { const u = URL.createObjectURL(new Blob([f.data])); urls.push(u); map.set(baseOf(f.name), u); }
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(url => (url.startsWith('data:') ? url : (map.get(baseOf(url)) || url)));
+  manager.addHandler(/\.tga$/i, new TGALoader(manager));
+  const url = map.get(baseOf(main.name)), ext = extOf(main.name);
+  let obj, clips = [];
+  try {
+    if (ext === 'glb' || ext === 'gltf') {
+      const l = new GLTFLoader(manager);
+      const draco = new DRACOLoader(); draco.setDecoderPath(DRACO_PATH); l.setDRACOLoader(draco);
+      l.setMeshoptDecoder(MeshoptDecoder);
+      const g = await l.loadAsync(url); obj = g.scene; clips = g.animations || [];
+    } else if (ext === 'fbx') {
+      obj = await new FBXLoader(manager).loadAsync(url); clips = obj.animations || [];
+    } else if (ext === 'obj') {
+      const l = new OBJLoader(manager);
+      const mtl = files.find(f => extOf(f.name) === 'mtl');
+      if (mtl) { const m = await new MTLLoader(manager).loadAsync(map.get(baseOf(mtl.name))); m.preload(); l.setMaterials(m); }
+      obj = await l.loadAsync(url);
+    } else if (ext === 'dae') {
+      const c = await new ColladaLoader(manager).loadAsync(url); obj = c.scene; clips = c.scene.animations || [];
+    } else if (ext === '3mf') {
+      obj = await new ThreeMFLoader(manager).loadAsync(url);
+    } else if (ext === 'stl' || ext === 'ply') {
+      const geo = await (ext === 'stl' ? new STLLoader(manager) : new PLYLoader(manager)).loadAsync(url);
+      if (!geo.hasAttribute('normal')) geo.computeVertexNormals();
+      const vc = geo.hasAttribute('color');
+      obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : 0xb9c6dc, vertexColors: vc, roughness: 0.55, metalness: 0.1 }));
+    }
+  } finally {
+    setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 3000);
+  }
+  // normalisation : centré, plus grande dimension = 1 (= taille du cube)
+  const norm = new THREE.Group(); norm.add(obj);
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  const max = Math.max(size.x, size.y, size.z) || 1;
+  obj.position.sub(ctr); norm.scale.setScalar(1 / max);
+  obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; } });
+  return { root: norm, clips };
+}
+const objCache = new Map();
+async function getModelObject(rec) {
+  if (!objCache.has(rec.id)) objCache.set(rec.id, loadModelObject(rec));
+  try { return await objCache.get(rec.id); } catch (e) { objCache.delete(rec.id); throw e; }
+}
+function defaultSettings(ext) { return { scale: 1, rx: (ext === 'stl' || ext === '3mf') ? -90 : 0, ry: 0, rz: 0, oy: 0, spin: 0 }; }
+function applySettings(holder, s, spinAngle = 0) {
+  holder.position.set(0, s.oy, 0);
+  holder.scale.setScalar(s.scale);
+  holder.rotation.set(s.rx * DEG, s.ry * DEG + spinAngle, s.rz * DEG, 'YXZ');
+}
+
+/* ================= ÉCRAN MODÈLES ================= */
+$('#mdlFile').onchange = async e => {
+  const list = [...e.target.files]; e.target.value = '';
+  if (!list.length) return;
+  overlay('Import du modèle…');
+  try {
+    const files = await Promise.all(list.map(async f => ({ name: f.name, data: await f.arrayBuffer() })));
+    const exp = expandZip(files), main = pickMain(exp);
+    if (!main) throw new Error('Aucun fichier 3D reconnu. Formats : GLB, glTF, OBJ, FBX, STL, PLY, DAE, 3MF ou ZIP.');
+    const rec = { name: baseOf(main.name).replace(/\.[^.]+$/, ''), ext: extOf(main.name), added: Date.now(),
+      files: files.map(f => ({ name: f.name, blob: new Blob([f.data]) })), settings: defaultSettings(extOf(main.name)) };
+    await loadModelObject(rec); // validation
+    rec.id = await db.putModel(rec);
+    models.push(rec); prefs.current = rec.id; savePrefs();
+    renderModels(); pvShow(rec);
+    overlay(null); toast(`« ${rec.name} » ajouté ✅`);
+  } catch (err) {
+    console.error(err);
+    overlay('❌ Impossible de lire ce modèle.<br><span class="mut">' + (err.message || err) + '</span>', { spin: false, buttons: [['OK', () => overlay(null)]] });
+  }
+};
+function renderModels() {
+  const el = $('#mdlList'); el.innerHTML = '';
+  if (!models.length) { el.innerHTML = '<p class="mut">Aucun modèle pour l\'instant. Astuce : des milliers de modèles gratuits au format GLB existent sur Sketchfab ou Poly Pizza.</p>'; return; }
+  for (const m of models) {
+    const d = document.createElement('div'); d.className = 'model' + (m.id === prefs.current ? ' sel' : '');
+    d.innerHTML = `<span class="name"></span><span class="pill">${m.ext.toUpperCase()}</span>`;
+    d.querySelector('.name').textContent = m.name;
+    const sel = document.createElement('button'); sel.className = 'sm'; sel.textContent = m.id === prefs.current ? '✓' : 'Choisir';
+    sel.onclick = () => { prefs.current = m.id; savePrefs(); renderModels(); pvShow(m); };
+    const del = document.createElement('button'); del.className = 'sm danger'; del.textContent = '🗑';
+    del.onclick = async () => {
+      if (!confirm(`Supprimer « ${m.name} » ?`)) return;
+      await db.delModel(m.id); objCache.delete(m.id);
+      models = models.filter(x => x.id !== m.id);
+      if (prefs.current === m.id) { prefs.current = models[0]?.id ?? null; savePrefs(); }
+      renderModels(); pvShow(currentModel());
+    };
+    d.append(sel, del); el.appendChild(d);
+  }
+}
+const currentModel = () => models.find(m => m.id === prefs.current) || models[0] || null;
+
+/* Aperçu 3D sans cube */
+let pv = null;
+function pvInit() {
+  if (pv) return pv;
+  const canvas = $('#pv');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a0c10);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.2));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(2, 4, 3); scene.add(dl);
+  const camera = new THREE.PerspectiveCamera(45, 4 / 3, 0.01, 100); camera.position.set(1.4, 1.1, 1.8);
+  const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
+  const cube = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x6c8cff, transparent: true, opacity: 0.5 }));
+  scene.add(cube);
+  const holder = new THREE.Group(); scene.add(holder);
+  const clock = new THREE.Clock();
+  pv = { renderer, scene, camera, controls, holder, clock, mixer: null, rec: null, spin: 0, running: false };
+  return pv;
+}
+function pvStop() { if (pv) { pv.running = false; pv.renderer.setAnimationLoop(null); } }
+async function pvShow(rec) {
+  const p = pvInit(); const msg = $('#pvMsg');
+  p.holder.clear(); p.mixer = null; p.rec = rec;
+  if (!rec) { msg.textContent = 'Aucun modèle sélectionné'; msg.style.display = 'flex'; return; }
+  msg.textContent = 'Chargement…'; msg.style.display = 'flex';
+  try {
+    const { root, clips } = await getModelObject(rec);
+    if (p.rec !== rec) return;
+    p.holder.add(root); msg.style.display = 'none';
+    if (clips.length) { p.mixer = new THREE.AnimationMixer(root); clips.forEach(c => p.mixer.clipAction(c).play()); }
+  } catch (e) { msg.textContent = '❌ ' + (e.message || e); }
+  if (!p.running) {
+    p.running = true;
+    p.renderer.setAnimationLoop(() => {
+      const w = p.renderer.domElement.clientWidth, h = p.renderer.domElement.clientHeight;
+      if (w && (p.renderer.domElement.width !== Math.floor(w * p.renderer.getPixelRatio()))) { p.renderer.setSize(w, h, false); p.camera.aspect = w / h; p.camera.updateProjectionMatrix(); }
+      const dt = p.clock.getDelta();
+      if (p.rec) { const s = p.rec.settings; p.spin += (s.spin || 0) * DEG * dt; applySettings(p.holder, s, p.spin); }
+      p.mixer?.update(dt); p.controls.update(); p.renderer.render(p.scene, p.camera);
+    });
+  }
+}
+function openModels() { show('models'); renderModels(); pvShow(currentModel()); }
+
+/* ================= RÉALITÉ AUGMENTÉE ================= */
+let ar = null;
+async function startAR() {
+  if (!window.isSecureContext) { overlay('La caméra nécessite une page servie en HTTPS.', { spin: false, buttons: [['OK', () => overlay(null)]] }); return; }
+  const data = await db.get('mind');
+  if (!data) { toast("Calibre d'abord le cube (6 photos)."); openCalib(); return; }
+  if (!models.length) { toast("Importe d'abord un modèle 3D."); openModels(); return; }
+  show('arview'); overlay('Démarrage de la caméra et du suivi…');
+  try {
+    const { MindARThree } = await import('mindar-image-three');
+    const container = $('#arContainer'); container.innerHTML = '';
+    const mind = new MindARThree({
+      container, imageTargetSrc: URL.createObjectURL(new Blob([data])), maxTrack: prefs.maxTrack,
+      uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.01,
+    });
+    const { renderer, scene, camera } = mind;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 1.1));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(0.5, 1, 1); scene.add(dl);
+
+    const anchors = FACES.map((_, i) => { const a = mind.addAnchor(i); const ref = new THREE.Object3D(); ref.matrixAutoUpdate = false; a.group.add(ref); return { a, ref, i }; });
+    const cubeRoot = new THREE.Group(); cubeRoot.matrixAutoUpdate = false; cubeRoot.visible = false; scene.add(cubeRoot);
+    const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x6cf0ff }));
+    const occ = new THREE.Mesh(new THREE.BoxGeometry(0.995, 0.995, 0.995), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    occ.renderOrder = -1;
+    const holder = new THREE.Group();
+    cubeRoot.add(wire, occ, holder);
+
+    ar = { mind, renderer, scene, camera, anchors, cubeRoot, wire, occ, holder, rec: null, mixer: null, spin: 0,
+      clock: new THREE.Clock(), lastSeen: -1e9, face: -1, curP: new THREE.Vector3(), curQ: new THREE.Quaternion(), curS: new THREE.Vector3(1,1,1) };
+    updateFaceRefs(); applyCubeToggles();
+
+    await mind.start();
+    overlay(null);
+    await arShowModel(currentModel());
+    renderer.setAnimationLoop(arTick);
+  } catch (e) {
+    console.error(e);
+    stopAR();
+    overlay("❌ Impossible de démarrer la caméra.<br><span class='mut'>Autorise l'accès à la caméra et vérifie que la page est en HTTPS.</span>", { spin: false, buttons: [['Retour', () => { overlay(null); show('home'); }]] });
+  }
+}
+function updateFaceRefs() {
+  if (!ar) return;
+  for (const { ref, i } of ar.anchors) ref.matrix.copy(cubeInFaceMatrix(i, prefs.k, prefs.corr[i]));
+}
+function applyCubeToggles() { if (!ar) return; ar.wire.visible = prefs.wire; ar.occ.visible = prefs.occluder; }
+async function arShowModel(rec) {
+  if (!ar) return;
+  ar.holder.clear(); ar.mixer = null; ar.rec = rec;
+  $('#arName').textContent = rec ? rec.name : '—';
+  buildModelSliders();
+  if (!rec) return;
+  try {
+    const { root, clips } = await getModelObject(rec);
+    if (ar?.rec !== rec) return;
+    ar.holder.add(root);
+    if (clips.length) { ar.mixer = new THREE.AnimationMixer(root); clips.forEach(c => ar.mixer.clipAction(c).play()); }
+  } catch (e) { toast('❌ ' + (e.message || e), 4000); }
+}
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _P = new THREE.Vector3(), _Q = new THREE.Quaternion();
+let lastStatus = '';
+function arTick() {
+  const a = ar; if (!a) return;
+  const dt = Math.min(0.1, a.clock.getDelta()), now = performance.now();
+  a.scene.updateMatrixWorld();
+  let n = 0, faceIdx = -1; _P.set(0, 0, 0);
+  for (const { a: anc, ref, i } of a.anchors) {
+    if (!anc.visible) continue;
+    ref.matrixWorld.decompose(_p, _q, _s);
+    if (n === 0) { _Q.copy(_q); faceIdx = i; }
+    else { if (_Q.dot(_q) < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w); _Q.slerp(_q, 1 / (n + 1)); }
+    _P.add(_p); n++;
+  }
+  if (n) {
+    _P.divideScalar(n); a.curS.copy(_s);
+    if (now - a.lastSeen > 400) { a.curP.copy(_P); a.curQ.copy(_Q); }
+    else { const t = 1 - prefs.smooth * 0.85; a.curP.lerp(_P, t); a.curQ.slerp(_Q, t); }
+    a.lastSeen = now; a.face = faceIdx;
+  } else if (now - a.lastSeen > 300) a.face = -1;
+  a.cubeRoot.visible = now - a.lastSeen < 300;
+  a.cubeRoot.matrix.compose(a.curP, a.curQ, a.curS);
+  if (a.rec) { const s = a.rec.settings; a.spin += (s.spin || 0) * DEG * dt; applySettings(a.holder, s, a.spin); }
+  a.mixer?.update(dt);
+  a.renderer.render(a.scene, a.camera);
+  const st = a.face >= 0 ? `Face vue : ${FACES[a.face].name}` : 'Vise le cube…';
+  if (st !== lastStatus) { lastStatus = st; $('#arStatus').textContent = st; $('#fixFace').disabled = a.face < 0; $('#fixFace').textContent = a.face >= 0 ? `↻ Corriger la face « ${FACES[a.face].name} »` : "↻ Corriger l'orientation de la face visible"; }
+}
+function stopAR() {
+  if (!ar) return;
+  const a = ar; ar = null;
+  try { a.renderer.setAnimationLoop(null); } catch {}
+  try { a.mind.stop(); } catch {}
+  try { a.mind.controller?.dispose(); } catch {}
+  try { a.renderer.dispose(); } catch {}
+  $('#arContainer').innerHTML = ''; $('#panel').classList.remove('on'); lastStatus = '';
+}
+$('#arBack').onclick = () => { stopAR(); show('home'); refreshHome(); };
+function stepModel(d) {
+  if (!models.length) return;
+  const i = models.findIndex(m => m.id === (ar?.rec?.id));
+  const m = models[(i + d + models.length) % models.length];
+  prefs.current = m.id; savePrefs(); arShowModel(m);
+}
+$('#arPrev').onclick = () => stepModel(-1);
+$('#arNext').onclick = () => stepModel(1);
+$('#arGear').onclick = () => $('#panel').classList.add('on');
+$('#panelClose').onclick = () => $('#panel').classList.remove('on');
+$('#fixFace').onclick = () => {
+  if (!ar || ar.face < 0) return;
+  prefs.corr[ar.face] = (prefs.corr[ar.face] + 1) % 4; savePrefs(); updateFaceRefs();
+  ar.lastSeen = -1e9; // recalage immédiat
+};
+
+/* Réglages */
+function slider(parent, label, min, max, step, get, set, fmt = v => v) {
+  const d = document.createElement('div'); d.className = 'sl';
+  d.innerHTML = `<label><span>${label}</span><b></b></label><input type="range" min="${min}" max="${max}" step="${step}">`;
+  const inp = d.querySelector('input'), out = d.querySelector('b');
+  inp.value = get(); out.textContent = fmt(+inp.value);
+  inp.oninput = () => { set(+inp.value); out.textContent = fmt(+inp.value); };
+  parent.appendChild(d); return inp;
+}
+function toggle(parent, label, get, set) {
+  const d = document.createElement('label'); d.className = 'tg';
+  d.innerHTML = `<span>${label}</span><input type="checkbox">`;
+  const inp = d.querySelector('input'); inp.checked = get(); inp.onchange = () => set(inp.checked);
+  parent.appendChild(d);
+}
+let sliderRefs = {};
+function buildModelSliders() {
+  const el = $('#mdlSliders'); el.innerHTML = ''; sliderRefs = {};
+  const rec = ar?.rec; if (!rec) return;
+  const s = rec.settings, up = () => saveModelSoon(rec);
+  sliderRefs.scale = slider(el, 'Taille', 0.1, 5, 0.01, () => s.scale, v => { s.scale = v; up(); }, v => '×' + v.toFixed(2));
+  sliderRefs.ry = slider(el, 'Rotation', -180, 180, 1, () => s.ry, v => { s.ry = v; up(); }, v => v + '°');
+  slider(el, 'Inclinaison avant/arrière', -180, 180, 1, () => s.rx, v => { s.rx = v; up(); }, v => v + '°');
+  slider(el, 'Inclinaison latérale', -180, 180, 1, () => s.rz, v => { s.rz = v; up(); }, v => v + '°');
+  slider(el, 'Hauteur', -1.5, 3, 0.01, () => s.oy, v => { s.oy = v; up(); }, v => v.toFixed(2));
+  slider(el, 'Rotation automatique', 0, 120, 1, () => s.spin || 0, v => { s.spin = v; up(); }, v => v ? v + '°/s' : 'non');
+}
+function buildCubeSliders() {
+  const el = $('#cubeSliders'); el.innerHTML = '';
+  slider(el, 'Lissage du mouvement', 0, 1, 0.05, () => prefs.smooth, v => { prefs.smooth = v; savePrefs(); }, v => Math.round(v * 100) + '%');
+  slider(el, 'Ajustement taille du cube', 0.7, 1.3, 0.01, () => prefs.k, v => { prefs.k = v; savePrefs(); updateFaceRefs(); }, v => v.toFixed(2));
+  toggle(el, 'Afficher le cube (cadre)', () => prefs.wire, v => { prefs.wire = v; savePrefs(); applyCubeToggles(); });
+  toggle(el, 'Le cube cache ce qui est derrière lui', () => prefs.occluder, v => { prefs.occluder = v; savePrefs(); applyCubeToggles(); });
+  toggle(el, 'Suivre 2 faces à la fois (plus fluide, plus gourmand)', () => prefs.maxTrack === 2, v => { prefs.maxTrack = v ? 2 : 1; savePrefs(); toast("Pris en compte au prochain lancement de l'AR"); });
+}
+
+/* Gestes : 1 doigt = rotation, 2 doigts = taille */
+(() => {
+  const g = $('#gest'); let lastX = null, lastD = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  g.addEventListener('touchstart', e => { if (e.touches.length === 1) lastX = e.touches[0].clientX; if (e.touches.length === 2) lastD = dist(e.touches); }, { passive: true });
+  g.addEventListener('touchmove', e => {
+    const rec = ar?.rec; if (!rec) return; const s = rec.settings;
+    if (e.touches.length === 1 && lastX != null) {
+      const x = e.touches[0].clientX; s.ry = ((s.ry + (x - lastX) * 0.6 + 540) % 360) - 180; lastX = x;
+      if (sliderRefs.ry) sliderRefs.ry.value = s.ry;
+    } else if (e.touches.length === 2 && lastD) {
+      const d = dist(e.touches); s.scale = Math.min(5, Math.max(0.1, s.scale * d / lastD)); lastD = d;
+      if (sliderRefs.scale) sliderRefs.scale.value = s.scale;
+    }
+    saveModelSoon(rec);
+  }, { passive: true });
+  g.addEventListener('touchend', e => { lastX = e.touches.length === 1 ? e.touches[0].clientX : null; lastD = e.touches.length === 2 ? dist(e.touches) : null; });
+})();
+
+/* ---------------- Démarrage ---------------- */
+$('#goAR').onclick = startAR;
+$('#goCalib').onclick = openCalib;
+$('#goModels').onclick = openModels;
+(async () => {
+  prefs = { ...DEFAULT_PREFS, ...(await db.get('prefs') || {}) };
+  faces = (await db.get('faces')) || faces;
+  hasMind = !!(await db.get('mind'));
+  models = (await db.models()) || [];
+  buildCubeSliders();
+  refreshHome();
+})();
+</script>
+</body>
+</html>
