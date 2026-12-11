@@ -35,8 +35,11 @@
   progress { width:100%; height:10px; }
   /* models */
   .model { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
-  .model:first-child { border-top:0; } .model .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .model.sel .name { color:var(--acc); font-weight:700; }
+  .model:first-child, p + .model { border-top:0; } .model .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .model.sel .nm { color:var(--acc); font-weight:700; }
+  .model .nm { display:block; overflow:hidden; text-overflow:ellipsis; }
+  .model .where { display:block; font-size:12px; color:var(--mut); overflow:hidden; text-overflow:ellipsis; }
+  .model .where.on { color:var(--ok); }
   #pvWrap { width:100%; aspect-ratio:4/3; background:#0a0c10; border-radius:12px; overflow:hidden; position:relative; }
   #pvWrap canvas { width:100%; height:100%; display:block; touch-action:none; }
   #pvInfo { position:absolute; left:10px; bottom:8px; font-size:12px; color:var(--mut); pointer-events:none; }
@@ -71,7 +74,13 @@
   .qrimg { width:min(68vw,300px); image-rendering:pixelated; background:#fff; border-radius:12px; display:block; margin:0 auto 10px; }
   #overlayMsg input[type=url] { width:100%; margin-top:10px; }
   details summary { cursor:pointer; font-weight:600; }
-  ol { padding-left:20px; margin:6px 0; } li { margin:4px 0; }
+  ol, ul { padding-left:20px; margin:6px 0; } li { margin:4px 0; }
+  .step { display:flex; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:10px 0; }
+  .step .num { flex:none; width:30px; height:30px; border-radius:50%; background:#2b3140; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .step.ok .num { background:var(--ok); color:#0b2a1d; } .step.ok .num::after { content:''; }
+  .step.locked { opacity:.55; }
+  .step p { margin:4px 0 10px; } .done { font-size:14px; color:var(--ok); } .step.locked .done { color:var(--mut); }
+  .help h3 { font-size:15px; color:var(--txt); margin:16px 0 4px; } .help h3:first-child { margin-top:10px; }
 </style>
 <script type="importmap">
 {
@@ -89,29 +98,88 @@
 <!-- ============ ACCUEIL ============ -->
 <section class="screen on" id="home">
   <h1>🧊 Cube AR</h1>
-  <p class="mut">Affiche tes propres modèles 3D sur ton cube AR.</p>
+  <p class="mut">Fais apparaître un objet en 3D sur un cube que tu tiens dans la main, en le regardant à travers l'écran de ton téléphone.</p>
   <div id="secureWarn" class="card warn" style="display:none">
-    ⚠️ La caméra exige une page en <b>HTTPS</b>. Ouvre ce fichier depuis un hébergement HTTPS (GitHub Pages, Netlify…), pas directement depuis les fichiers du téléphone.
+    ⚠️ La caméra ne peut pas s'ouvrir : cette page doit être ouverte depuis son adresse Internet (qui commence par <b>https://</b>), pas depuis un fichier enregistré sur le téléphone.
   </div>
-  <div class="card">
-    <div class="row"><span class="grow">1. Cube calibré</span><span id="stCalib" class="pill no">non</span></div>
-    <div class="row" style="margin-top:8px"><span class="grow">2. Modèles 3D</span><span id="stModels" class="pill no">0</span></div>
+
+  <div class="step" id="step1">
+    <div class="num">1</div>
+    <div class="grow">
+      <b>Fais connaître ton cube à l'appli</b>
+      <p class="mut">Tu prends en photo ses 6 faces, en suivant les consignes à l'écran. Environ 3 minutes, une seule fois.</p>
+      <div class="row"><button class="pri sm" id="goCalib">📸 Photographier le cube</button><span class="done" id="st1"></span></div>
+    </div>
   </div>
-  <button class="pri big" id="goAR">▶︎ Lancer la réalité augmentée</button>
-  <button class="big" id="goCalib">📸 Calibrer le cube (6 faces)</button>
-  <button class="big" id="goModels">🗂 Mes modèles 3D</button>
+  <div class="step" id="step2">
+    <div class="num">2</div>
+    <div class="grow">
+      <b>Choisis l'objet 3D à afficher</b>
+      <p class="mut">Prends un exemple tout prêt, ou ajoute ton propre fichier 3D.</p>
+      <div class="row"><button class="pri sm" id="goModels">🗂 Choisir un modèle</button><span class="done" id="st2"></span></div>
+    </div>
+  </div>
+  <div class="step" id="step3">
+    <div class="num">3</div>
+    <div class="grow">
+      <b>Regarde le cube à travers l'écran</b>
+      <p class="mut">Tiens le cube dans ta main, vise-le avec le téléphone : l'objet apparaît dessus. Tourne le cube pour le voir sous tous les angles.</p>
+      <div class="row"><button class="pri sm" id="goAR">▶︎ Lancer</button><span class="done" id="st3"></span></div>
+    </div>
+  </div>
+
   <div class="card">
     <details>
-      <summary>Comment ça marche ?</summary>
-      <ol class="mut">
-        <li><b>Calibrer</b> : photographie une fois les 6 faces de ton cube en suivant les consignes. L'appli en tire une « empreinte » de reconnaissance, enregistrée sur ton téléphone.</li>
-        <li><b>Modèles</b> : importe tes fichiers 3D. Formats acceptés : GLB, glTF, OBJ (+MTL), FBX, STL, PLY, DAE (Collada), 3MF, ou un ZIP contenant le modèle et ses textures.</li>
-        <li><b>Lien direct</b> : ouvrir <code>…/cube-ar/?model=LIEN_DU_FICHIER</code> propose d'ajouter le modèle (pratique pour un QR code).</li>
-        <li><b>AR</b> : vise le cube. Un doigt fait tourner le modèle, deux doigts changent sa taille. ⚙︎ ouvre les réglages.</li>
-      </ol>
-      <p class="mut"><b>Données</b> : tes modèles, les photos du cube et tes réglages sont enregistrés sur ce téléphone, dans ce navigateur. L'appli n'envoie jamais tes fichiers. Elle télécharge seulement ses propres composants (depuis cdn.jsdelivr.net) et les modèles que tu ajoutes par lien ou QR code ; le site qui héberge ce modèle voit alors la demande, comme pour n'importe quelle page web.</p>
-      <p class="mut"><b>Partage</b> : un QR code ne contient qu'un lien. Pour partager un modèle, c'est toi qui le mets en ligne : dans ton dépôt GitHub public, ou avec un lien de partage Dropbox (« Toute personne disposant du lien »). Google Drive bloque en général ce type de téléchargement, il est donc déconseillé. Toute personne qui a le lien peut ensuite télécharger le modèle.</p>
-      <p class="mut"><b>Conseil</b> : le cube doit être bien éclairé, sans reflets.</p>
+      <summary>Questions fréquentes</summary>
+      <div class="help mut">
+        <h3>De quel cube ai-je besoin ?</h3>
+        <p>D'un cube dont chaque face porte un motif différent et bien contrasté (les cubes vendus pour la réalité augmentée conviennent). Un cube aux faces unies ne peut pas être reconnu.</p>
+
+        <h3>Pourquoi photographier le cube ?</h3>
+        <p>L'appli apprend à reconnaître chacune de ses faces. C'est à faire une seule fois par téléphone. Suis bien l'ordre et le sens indiqués : c'est ce qui permet à l'objet de rester en place quand tu tournes le cube.</p>
+
+        <h3>C'est quoi, un « modèle 3D » ?</h3>
+        <p>Un fichier qui décrit un objet en trois dimensions (une cellule, un volcan, un personnage…). L'appli en propose quelques-uns en exemple. Tu en trouves des milliers gratuits sur Internet, par exemple sur les sites Sketchfab ou Poly Pizza : choisis de préférence le format <b>GLB</b>.</p>
+
+        <h3>Comment ajouter mon propre modèle ?</h3>
+        <ul>
+          <li><b>Tu as le fichier sur ton téléphone</b> : écran « Mes modèles » → « Importer un modèle ».</li>
+          <li><b>Tu as un lien Internet</b> vers le fichier : colle-le dans « …ou depuis un lien ».</li>
+          <li><b>On t'a envoyé un QR code</b> : « Scanner un QR code de modèle ».</li>
+        </ul>
+        <p>Le modèle est ensuite enregistré sur ton téléphone et fonctionne même sans Internet.</p>
+
+        <h3>Que veulent dire ⭐, 📱 et 🌐 dans ma liste ?</h3>
+        <ul>
+          <li><b>⭐ Exemple</b> : fourni avec l'appli.</li>
+          <li><b>📱 Local</b> : importé depuis ton téléphone. Il n'existe que chez toi.</li>
+          <li><b>🌐 En ligne</b> : ajouté depuis un lien Internet.</li>
+        </ul>
+
+        <h3>Comment envoyer un modèle à quelqu'un ?</h3>
+        <p>Appuie sur <b>QR</b> à côté du modèle : l'appli affiche un QR code à scanner, ou un lien à envoyer par message.</p>
+        <ul>
+          <li>Pour un modèle <b>⭐</b> ou <b>🌐</b>, c'est immédiat.</li>
+          <li>Pour un modèle <b>📱</b>, le fichier doit d'abord être mis en ligne, car le QR code ne contient qu'une adresse, pas le fichier. Le plus simple : enregistre le fichier sur Dropbox, crée un lien de partage « toute personne disposant du lien », puis colle-le quand l'appli te le demande. (Google Drive bloque souvent ce type de lien.)</li>
+        </ul>
+        <p>La personne qui reçoit le modèle doit aussi avoir photographié son cube (étape 1).</p>
+
+        <h3>L'objet n'apparaît pas</h3>
+        <ul>
+          <li>Éclaire bien le cube, évite les reflets et le contre-jour.</li>
+          <li>Montre une face bien en entier, à 20–40 cm du téléphone.</li>
+          <li>Si rien n'y fait, refais l'étape 1 avec des photos plus nettes.</li>
+        </ul>
+
+        <h3>L'objet saute ou tourne quand je change de face</h3>
+        <p>Pendant l'affichage, touche ⚙︎ puis active « Afficher le cube » : un cadre doit coller au vrai cube. Montre la face qui pose problème et touche « Corriger » jusqu'à ce que l'objet reprenne sa place.</p>
+
+        <h3>L'affichage est saccadé</h3>
+        <p>Le modèle est sans doute trop détaillé : son nombre de triangles s'affiche dans l'aperçu (au-delà de 300 000, ça ralentit). Essaie une version plus légère du modèle.</p>
+
+        <h3>Mes données sont-elles envoyées quelque part ?</h3>
+        <p>Non. Les photos du cube, tes modèles et tes réglages restent sur ton téléphone, dans ce navigateur. L'appli se connecte à Internet seulement pour se charger et pour télécharger les modèles que tu ajoutes par lien ou QR code. Attention : si tu changes de navigateur ou effaces ses données, il faudra tout refaire.</p>
+      </div>
     </details>
   </div>
 </section>
@@ -147,11 +215,12 @@
   <div class="top"><button class="sm" data-back>←</button><h2 style="margin:0">Mes modèles 3D</h2></div>
   <label class="btn pri big">＋ Importer un modèle<input type="file" multiple id="mdlFile" hidden></label>
   <p class="mut">Choisis le fichier principal <b>et</b> ses fichiers associés en même temps (.bin, .mtl, textures), ou un seul .zip qui les contient tous.</p>
+  <div class="card" id="exCard" style="display:none"><p style="margin-top:0"><b>⭐ Modèles d'exemple</b></p><div id="exList"></div></div>
   <button class="big" id="scanBtn">📷 Scanner un QR code de modèle</button>
   <div class="card">
     <p style="margin-top:0"><b>…ou depuis un lien</b></p>
     <div class="row"><input id="urlIn" class="grow" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/modele.glb"><button class="pri sm" id="urlAdd">Ajouter</button></div>
-    <p class="mut">Lien direct vers le fichier (.glb conseillé). Fonctionnent bien : un fichier de ton dépôt GitHub, un lien Dropbox partagé. Certains sites (dont Google Drive) peuvent bloquer le téléchargement.</p>
+    <p class="mut">Lien direct vers le fichier (.glb conseillé). Fonctionnent bien : un lien de partage Dropbox, un fichier hébergé sur GitHub. Certains sites (dont Google Drive) peuvent bloquer le téléchargement.</p>
   </div>
   <div id="pvWrap"><canvas id="pv"></canvas><div id="pvMsg">Aucun modèle sélectionné</div><div id="pvInfo"></div></div>
   <div class="card" id="mdlList"></div>
@@ -291,8 +360,18 @@ function saveModelSoon(m) { clearTimeout(saveModelT); saveModelT = setTimeout(()
 
 async function refreshHome() {
   $('#secureWarn').style.display = window.isSecureContext ? 'none' : 'block';
-  const c = $('#stCalib'); c.textContent = hasMind ? 'oui' : 'non'; c.className = 'pill ' + (hasMind ? 'ok' : 'no');
-  const m = $('#stModels'); m.textContent = models.length; m.className = 'pill ' + (models.length ? 'ok' : 'no');
+  const ok1 = hasMind, ok2 = models.length > 0;
+  $('#step1').classList.toggle('ok', ok1); $('#step1 .num').textContent = ok1 ? '✓' : '1';
+  $('#st1').textContent = ok1 ? 'Cube reconnu ✓' : '';
+  $('#goCalib').textContent = ok1 ? '📸 Refaire les photos' : '📸 Photographier le cube';
+  $('#goCalib').classList.toggle('pri', !ok1);
+  $('#step2').classList.toggle('ok', ok2); $('#step2 .num').textContent = ok2 ? '✓' : '2';
+  const cur = currentModel();
+  $('#st2').textContent = ok2 ? `${models.length} modèle${models.length > 1 ? 's' : ''}${cur ? ' · « ' + cur.name + ' »' : ''}` : '';
+  $('#goModels').textContent = ok2 ? '🗂 Mes modèles' : '🗂 Choisir un modèle';
+  $('#goModels').classList.toggle('pri', ok1 && !ok2);
+  $('#step3').classList.toggle('locked', !(ok1 && ok2));
+  $('#st3').textContent = ok1 && ok2 ? '' : (!ok1 ? "Fais d'abord l'étape 1" : "Fais d'abord l'étape 2");
 }
 
 /* ================= CALIBRATION ================= */
@@ -329,8 +408,12 @@ function renderCalib() {
 $('#calPrev').onclick = () => { calStep--; renderCalib(); };
 $('#calNext').onclick = () => { calStep++; renderCalib(); };
 const canvasToBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+async function saveFaces() {
+  const out = await Promise.all(faces.map(async b => b ? { type: b.type || 'image/jpeg', data: await b.arrayBuffer() } : null));
+  await db.set('faces', out);
+}
 async function storeFace(blob) {
-  faces[calStep] = blob; await db.set('faces', faces);
+  faces[calStep] = blob; await saveFaces();
   if (calStep < 5 && faces.some(f => !f)) calStep = faces.findIndex(f => !f);
   renderCalib();
 }
@@ -465,8 +548,8 @@ async function importFiles(getFiles, label = 'Import du modèle…') {
     const files = await getFiles();
     const exp = expandZip(files), main = pickMain(exp);
     if (!main) throw new Error('Aucun fichier 3D reconnu. Formats : GLB, glTF, OBJ, FBX, STL, PLY, DAE, 3MF ou ZIP.');
-    const rec = { name: baseOf(main.name).replace(/\.[^.]+$/, ''), ext: extOf(main.name), added: Date.now(),
-      files: files.map(f => ({ name: f.name, blob: new Blob([f.data]) })), settings: defaultSettings(extOf(main.name)) };
+    const rec = { name: files.displayName || decodeURIComponent(main.name.split(/[\\/]/).pop()).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), ext: extOf(main.name), added: Date.now(),
+      files: files.map(f => ({ name: f.name, data: f.data })) /* ArrayBuffer : plus fiable que Blob dans Safari */, settings: defaultSettings(extOf(main.name)) };
     if (files.source) rec.source = files.source;
     await loadModelObject(rec); // validation
     rec.id = await db.putModel(rec);
@@ -477,7 +560,10 @@ async function importFiles(getFiles, label = 'Import du modèle…') {
     return true;
   } catch (err) {
     console.error(err);
-    overlay('❌ Impossible d\'ajouter ce modèle.<br><span class="mut">' + esc(err.message || err) + '</span>', { spin: false, buttons: [['OK', () => overlay(null)]] });
+    let msg = err.message || String(err);
+    if (/IOError|blob|Quota|storage|UnknownError/i.test(msg + ' ' + (err.name || '')))
+      msg = "Le navigateur n'a pas pu enregistrer ce modèle sur le téléphone : espace de stockage plein, navigation privée activée, ou fichier très lourd. Libère de la place, quitte la navigation privée ou essaie une version plus légère du modèle. (" + msg + ')';
+    overlay('❌ Impossible d\'ajouter ce modèle.<br><span class="mut">' + esc(msg) + '</span>', { spin: false, buttons: [['OK', () => overlay(null)]] });
     return false;
   }
 }
@@ -500,7 +586,7 @@ function normalizeUrl(u) {
 async function fetchBuf(u) {
   let r;
   try { r = await fetch(u, { mode: 'cors', signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined }); }
-  catch { throw new Error("Le site qui héberge ce fichier bloque le téléchargement depuis une autre page. Télécharge le fichier et importe-le, ou dépose-le dans ton dépôt GitHub."); }
+  catch { throw new Error("Le site qui héberge ce fichier bloque le téléchargement depuis une autre page. Télécharge le fichier et importe-le, ou héberge-le ailleurs (Dropbox par exemple)."); }
   if (!r.ok) throw new Error(`Le lien répond « erreur ${r.status} ». Vérifie qu'il est public et qu'il mène directement au fichier.`);
   return r.arrayBuffer();
 }
@@ -557,10 +643,16 @@ $('#urlIn').onkeydown = e => { if (e.key === 'Enter') $('#urlAdd').click(); };
 function renderModels() {
   const el = $('#mdlList'); el.innerHTML = '';
   if (!models.length) { el.innerHTML = '<p class="mut">Aucun modèle pour l\'instant. Astuce : des milliers de modèles gratuits au format GLB existent sur Sketchfab ou Poly Pizza.</p>'; return; }
+  const leg = document.createElement('p'); leg.className = 'mut'; leg.style.margin = '0 0 6px';
+  leg.textContent = "📱 Local : importé depuis cet appareil, à mettre en ligne pour le partager. ⭐ Exemple : fourni avec l'appli. 🌐 En ligne : ajouté par lien (Dropbox…). Ces deux types se partagent par QR code.";
+  el.appendChild(leg);
   for (const m of models) {
     const d = document.createElement('div'); d.className = 'model' + (m.id === prefs.current ? ' sel' : '');
-    d.innerHTML = `<span class="name"></span><span class="pill">${m.ext.toUpperCase()}</span>`;
-    d.querySelector('.name').textContent = m.name;
+    const src = sourceInfo(m);
+    d.innerHTML = `<span class="name"><span class="nm"></span><span class="where ${src.online ? 'on' : ''}"></span></span>`;
+    d.querySelector('.nm').textContent = m.name;
+    d.querySelector('.where').textContent = src.label + ' · ' + m.ext.toUpperCase();
+    d.querySelector('.where').title = m.source ? 'En ligne : ' + m.source : 'Importé depuis cet appareil (pas de lien de partage)';
     const sel = document.createElement('button'); sel.className = 'sm'; sel.textContent = m.id === prefs.current ? '✓' : 'Choisir';
     sel.onclick = () => { prefs.current = m.id; savePrefs(); renderModels(); pvShow(m); };
     const sh = document.createElement('button'); sh.className = 'sm'; sh.textContent = 'QR'; sh.title = 'Partager'; sh.onclick = () => shareModel(m);
@@ -570,7 +662,7 @@ function renderModels() {
       await db.delModel(m.id); objCache.delete(m.id);
       models = models.filter(x => x.id !== m.id);
       if (prefs.current === m.id) { prefs.current = models[0]?.id ?? null; savePrefs(); }
-      renderModels(); pvShow(currentModel());
+      renderModels(); renderExamples(); pvShow(currentModel());
     };
     d.append(sel, sh, del); el.appendChild(d);
   }
@@ -581,6 +673,7 @@ const JSQR_LIB = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 const scriptCache = {};
 const loadScript = src => scriptCache[src] ||= new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = () => { delete scriptCache[src]; rej(new Error('Chargement impossible (connexion ?)')); }; document.head.appendChild(e); });
 const appBase = () => location.origin + location.pathname;
+const appDir = () => appBase().replace(/[^/]*$/, '');
 function shareLink(src) {
   const dir = appBase().replace(/[^/]*$/, '');
   const short = src.startsWith(dir) ? src.slice(dir.length) : src; // plus court = QR plus lisible
@@ -588,10 +681,10 @@ function shareLink(src) {
 }
 async function shareModel(m) {
   if (!m.source) {
-    overlay(`<b>« ${esc(m.name)} » vient d'un fichier de ton téléphone</b><p class="mut">Pour le partager, il doit être en ligne. Deux solutions : le déposer dans le dossier <code>modeles</code> de ton dépôt GitHub, ou le mettre sur Dropbox et copier son lien de partage (accès « toute personne disposant du lien »). Colle ensuite le lien ici. Google Drive bloque en général le téléchargement depuis l'appli.</p><input type="url" id="shareUrl" placeholder="https://… ou modeles/${esc(m.name)}.${esc(m.ext)}" autocapitalize="off" spellcheck="false">`,
+    overlay(`<b>« ${esc(m.name)} » vient d'un fichier de ton téléphone</b><p class="mut">Pour le partager, il doit être en ligne. Le plus simple : le mettre sur Dropbox et copier son lien de partage (accès « toute personne disposant du lien »), puis le coller ici. Tout autre lien direct vers le fichier fonctionne aussi. Google Drive bloque en général le téléchargement depuis l'appli.</p><input type="url" id="shareUrl" placeholder="https://www.dropbox.com/…" autocapitalize="off" spellcheck="false">`,
       { spin: false, buttons: [['Créer le QR code', () => {
         const v = $('#shareUrl').value.trim(); if (!v) return;
-        m.source = normalizeUrl(v); db.putModel(m); shareModel(m);
+        m.source = normalizeUrl(v); db.putModel(m); renderModels(); shareModel(m);
       }], ['Annuler', () => overlay(null)]] });
     return;
   }
@@ -646,6 +739,17 @@ $('#scanClose').onclick = closeScanner;
 
 const HEAVY = 300000;
 const triLabel = t => (t >= 1e6 ? (t / 1e6).toFixed(1) + ' M' : t >= 1e3 ? Math.round(t / 1e3) + ' k' : t) + ' triangles' + (t > HEAVY ? ' ⚠️ lourd' : '');
+function sourceInfo(m) {
+  if (!m.source) return { online: false, label: '📱 Local' };
+  if (m.source.startsWith(appDir() + 'modeles/')) return { online: true, label: '⭐ Exemple' };
+  let host = '';
+  try { host = new URL(m.source).hostname; } catch {}
+  let where = host || 'en ligne';
+  if (/github(usercontent)?\.(com|io)$/.test(host)) where = 'GitHub';
+  else if (/dropbox(usercontent)?\.com$/.test(host)) where = 'Dropbox';
+  else if (/google(usercontent)?\.com$/.test(host)) where = 'Google Drive';
+  return { online: true, label: '🌐 ' + where };
+}
 const currentModel = () => models.find(m => m.id === prefs.current) || models[0] || null;
 
 /* Aperçu 3D sans cube */
@@ -692,7 +796,32 @@ async function pvShow(rec) {
     });
   }
 }
-function openModels() { show('models'); renderModels(); pvShow(currentModel()); }
+/* Exemples fournis avec l'appli : fichier modeles/exemples.json à côté de index.html */
+let examples = null;
+async function loadExamples() {
+  if (examples) return examples;
+  try {
+    const r = await fetch('modeles/exemples.json', { cache: 'no-cache' });
+    examples = r.ok ? (await r.json()).filter(e => e && e.fichier) : [];
+  } catch { examples = []; }
+  return examples;
+}
+async function renderExamples() {
+  const ex = await loadExamples(), card = $('#exCard'), list = $('#exList');
+  card.style.display = ex.length ? 'block' : 'none'; list.innerHTML = '';
+  for (const e of ex) {
+    const url = new URL('modeles/' + e.fichier, appDir()).href;
+    const have = models.some(m => m.source === url);
+    const d = document.createElement('div'); d.className = 'model';
+    d.innerHTML = '<span class="name"><span class="nm"></span><span class="where"></span></span>';
+    d.querySelector('.nm').textContent = e.nom || e.fichier;
+    d.querySelector('.where').textContent = e.description || '';
+    const b = document.createElement('button'); b.className = 'sm' + (have ? '' : ' pri'); b.textContent = have ? '✓ Ajouté' : 'Ajouter'; b.disabled = have;
+    b.onclick = async () => { if (await importFiles(async () => Object.assign(await filesFromUrl(url), { displayName: e.nom || '' }), 'Téléchargement de l\'exemple…')) renderExamples(); };
+    d.appendChild(b); list.appendChild(d);
+  }
+}
+function openModels() { show('models'); renderModels(); renderExamples(); pvShow(currentModel()); }
 
 /* ================= RÉALITÉ AUGMENTÉE ================= */
 let ar = null;
@@ -873,7 +1002,8 @@ $('#goModels').onclick = openModels;
 (async () => {
   prefs = { ...DEFAULT_PREFS, ...(await db.get('prefs') || {}) };
   if (prefs.v !== 2) { prefs.v = 2; prefs.maxTrack = 1; savePrefs(); }
-  faces = (await db.get('faces')) || faces;
+  const fs = await db.get('faces');
+  if (fs) faces = fs.map(f => !f ? null : (f instanceof Blob ? f : new Blob([f.data], { type: f.type })));
   hasMind = !!(await db.get('mind'));
   models = (await db.models()) || [];
   buildCubeSliders();
